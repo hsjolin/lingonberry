@@ -15,5 +15,12 @@ public class App
     public string WgServerPrivateKey { get; set; } = "";
     public string WgServerPublicKey { get; set; } = "";
 
+    /// <summary>
+    /// Docker compose YAML that the app's devices deploy after they have
+    /// connected to the VPN. Managed via the admin API, fetched by the
+    /// agents via GET /api/deployment.
+    /// </summary>
+    public string DeploymentYaml { get; set; } = "";
+
     public ICollection<Device> Devices { get; set; } = [];
 }

@@ -52,6 +52,7 @@ Agents on the devices authenticate with their app's Bearer token:
 | `POST /api/devices/register` | Self-registration; returns VPN IP + client config (everything needed to render a wg-quick config) |
 | `GET /api/devices` | The app's devices, subnet, gateway IP, arbiter IP |
 | `POST /api/device-status` | Periodic presence report |
+| `GET /api/deployment` | The app's deployment (compose YAML + hash) |
 
 Registration is idempotent per WireGuard public key: re-registering keeps
 the device and its VPN IP (re-run of setup, restored SD card).
@@ -68,6 +69,16 @@ the device and its VPN IP (re-run of setup, restored SD card).
 | `DELETE /apps/{id}/devices/{deviceId}` | Revoke device (removes WireGuard peer, frees IP) |
 | `POST /apps/{id}/devices/{deviceId}/command` | Send command to one device via VPN |
 | `POST /apps/{id}/command` | Broadcast command to all devices |
+| `PUT /apps/{id}/deployment` | Set the app's deployment (raw compose YAML in the request body); returns its hash |
+| `GET /apps/{id}/deployment` | Get the app's deployment YAML |
+
+### Deployments
+
+Apps are not baked into devices. Each app carries a deployment — a
+docker compose YAML — that the devices fetch and apply once they are
+connected to the VPN. Update it with `PUT` (the hash changes) and every
+device picks it up within its sync interval (or immediately via the
+`pull_update` command).
 
 The proxy probes each device's agent (`http://<vpnIp>:<AgentPort>/status`)
 every 30 seconds to determine connected status and to deliver commands.

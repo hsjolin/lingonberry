@@ -176,6 +176,36 @@ admin.MapPost("/apps/{appId:guid}/command",
         return Results.Ok(results);
     });
 
+// ─── Deployment (compose YAML the app's devices deploy) ───────────────────
+
+// Body is the raw compose YAML (any content type).
+admin.MapPut("/apps/{id:guid}/deployment",
+    async (Guid id, HttpContext ctx, ProxyDbContext db) =>
+    {
+        var app = await db.Apps.FindAsync(id);
+        if (app == null) return Results.NotFound();
+
+        using var reader = new StreamReader(ctx.Request.Body);
+        var yaml = (await reader.ReadToEndAsync()).Trim();
+
+        if (string.IsNullOrEmpty(yaml))
+        {
+            return Results.Json(new { error = "Request body must contain compose YAML" }, statusCode: 400);
+        }
+
+        app.DeploymentYaml = yaml;
+        await db.SaveChangesAsync();
+        return Results.Ok(new { hash = DeploymentHash(yaml) });
+    });
+
+admin.MapGet("/apps/{id:guid}/deployment", async (Guid id, ProxyDbContext db) =>
+{
+    var app = await db.Apps.FindAsync(id);
+    if (app == null) return Results.NotFound();
+
+    return Results.Text(app.DeploymentYaml, "application/x-yaml");
+});
+
 // ─── Device API (called by rpi-agents over the VPN/public internet) ────────
 
 // Self-registration: an agent that boots without a WireGuard config
@@ -246,6 +276,28 @@ app.MapGet("/api/devices", async (HttpContext ctx, ProxyDbContext db) =>
     });
 });
 
+// Deployment manifest for this app's devices. Agents poll this after
+// they have connected to the VPN and apply it when the hash changes.
+app.MapGet("/api/deployment", async (HttpContext ctx, ProxyDbContext db) =>
+{
+    var token = ParseBearerToken(ctx);
+    var app = token == null
+        ? null
+        : await db.Apps.FirstOrDefaultAsync(a => a.Token == token);
+    if (app == null)
+    {
+        return Results.Json(new { error = "Unauthorized" }, statusCode: 401);
+    }
+
+    return Results.Ok(new
+    {
+        hash = string.IsNullOrEmpty(app.DeploymentYaml)
+            ? null
+            : DeploymentHash(app.DeploymentYaml),
+        yaml = string.IsNullOrEmpty(app.DeploymentYaml) ? null : app.DeploymentYaml
+    });
+});
+
 // ─── Device status ingest (called by rpi-agents) ────────────────────────────
 app.MapPost("/api/device-status", async (DeviceStatusReport report, HttpContext ctx, ProxyDbContext db) =>
 {
@@ -292,6 +344,10 @@ static string? ParseBearerToken(HttpContext ctx)
         return auth["Bearer ".Length..].Trim();
     return null;
 }
+
+static string DeploymentHash(string yaml) =>
+    Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+        System.Text.Encoding.UTF8.GetBytes(yaml))).ToLowerInvariant();
 
 static bool IsAdminAuthorized(HttpContext ctx)
 {
