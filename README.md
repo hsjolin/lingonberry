@@ -101,19 +101,19 @@ docker compose up -d
 The `Caddyfile` is an example — replace `example.com` with your domain
 (Caddy handles Let's Encrypt automatically).
 
-For development without Docker:
+For development without Docker, use the bundled start script (it sets all
+required env vars; override with `ADMIN_KEY=... PUBLIC_ENDPOINT_HOST=...`):
 
 ```bash
-export ASPNETCORE_URLS=http://0.0.0.0:8080
-export ADMIN_KEY=dev
-export Vpn__PublicEndpointHost=$(hostname -I | awk '{print $1}')
-export Vpn__ConfigDir=$PWD/data/wireguard
-export Vpn__HostConfigDir=$PWD/data/wireguard
-dotnet run --no-launch-profile --project src/Lingonberry
+# wireguard-tools must be installed on the host in this mode
+wg --version || sudo apt install wireguard-tools   # or pacman -S wireguard-tools
+
+ADMIN_KEY=dev ./start-dev.sh    # listens on http://0.0.0.0:8080
 ```
 
-(`wireguard-tools` must be installed on the host in this mode — the
-Docker image includes it.)
+The script reads/writes `~/lingonberry-test/` (override with
+`LINGONBERRY_TEST_DIR`). It refuses to start without `ADMIN_KEY` set —
+with no key the admin API would be open.
 
 ## Configuration
 
